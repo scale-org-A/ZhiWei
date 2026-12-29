@@ -1,0 +1,66 @@
+spring:
+  datasource:
+    url: "jdbc:sqlite:${java.io.tmpdir}/lifepilot-test.db"
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+zhiwei:
+  home: "${java.io.tmpdir}/zhiwei-test"
+
+lifepilot:
+  agent:
+    enabled: false
+    proactive:
+      enabled: false
+    multi-agent:
+      enabled: false
+  a2a:
+    enabled: false
+  llm:
+    enabled: false
+  tool:
+    enabled: false
+  cli:
+    enabled: false
+  knowledge:
+    enabled: false
+  skills:
+    enabled: false
+  mcp:
+    enabled: false
+  gateway:
+    enabled: false
+    channels:
+      web:
+        enabled: false
+  workflow:
+    enabled: false
+  sandbox:
+    enabled: false
+  media:
+    enabled: false
+  memory:
+    enabled: false
+    store:
+      vector-db-url: "jdbc:sqlite:${java.io.tmpdir}/lifepilot-vec-test.db"
+  marketplace:
+    enabled: false
+  notification:
+    enabled: false
+  datastore:
+    enabled: false
+  meta:
+    enabled: false
+  observability:
+    trace:
+      enabled: true
+    guardrail:
+      enabled: false
+    evaluation:
+      enabled: false
+
+logging:
+  level:
+    root: INFO
+    com.lifepilot: DEBUG

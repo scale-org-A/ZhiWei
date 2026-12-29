@@ -1,0 +1,211 @@
+<script setup lang="ts">
+import { ref, watch } from 'vue'
+import { X } from 'lucide-vue-next'
+import type { SessionConfig, KnowledgeBase } from '@/types'
+import type { ModelService } from '@/api/client'
+import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Slider } from '@/components/ui/slider'
+import { Input } from '@/components/ui/input'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Label } from '@/components/ui/label'
+
+const props = withDefaults(defineProps<{
+  preferredProviderId?: string
+  temperature?: number
+  maxSteps?: number
+  maxDurationSeconds?: number
+  knowledgeBaseIds?: string[]
+  providers: ModelService[]
+  knowledgeBases: KnowledgeBase[]
+  showClose?: boolean
+  /** 嵌入外层容器（如 OverlayHost）时隐藏自身标题栏，避免双层标题 */
+  hideHeader?: boolean
+}>(), {
+  showClose: true,
+  hideHeader: false,
+})
+
+const emit = defineEmits<{
+  (e: 'update', config: SessionConfig): void
+  (e: 'close'): void
+}>()
+
+const DEFAULT_MAX_STEPS = 60
+const DEFAULT_MAX_DURATION_SECONDS = 300
+
+const localPreferredProviderId = ref(props.preferredProviderId ?? '')
+const localTemperature = ref(props.temperature ?? 0.7)
+const localMaxSteps = ref(props.maxSteps ?? DEFAULT_MAX_STEPS)
+const localMaxDurationSeconds = ref(props.maxDurationSeconds ?? DEFAULT_MAX_DURATION_SECONDS)
+const localKbIds = ref<string[]>(props.knowledgeBaseIds ?? [])
+
+watch(() => props.preferredProviderId, v => { localPreferredProviderId.value = v ?? '' })
+watch(() => props.temperature, v => { localTemperature.value = v ?? 0.7 })
+watch(() => props.maxSteps, v => { localMaxSteps.value = v ?? DEFAULT_MAX_STEPS })
+watch(() => props.maxDurationSeconds, v => { localMaxDurationSeconds.value = v ?? DEFAULT_MAX_DURATION_SECONDS })
+watch(() => props.knowledgeBaseIds, v => { localKbIds.value = v ?? [] })
+
+function clampInteger(value: unknown, fallback: number, min: number, max: number) {
+  const parsed = Number(value)
+  if (!Number.isFinite(parsed)) return fallback
+  return Math.min(max, Math.max(min, Math.round(parsed)))
+}
+
+function emitUpdate() {
+  emit('update', {
+    preferredProviderId: localPreferredProviderId.value || undefined,
+    temperature: Math.min(2, Math.max(0, localTemperature.value)),
+    maxSteps: clampInteger(localMaxSteps.value, DEFAULT_MAX_STEPS, 1, 500),
+    maxDurationSeconds: clampInteger(localMaxDurationSeconds.value, DEFAULT_MAX_DURATION_SECONDS, 5, 86400),
+    knowledgeBaseIds: localKbIds.value.length > 0 ? localKbIds.value : undefined,
+  })
+}
+
+function onProviderChange(value: unknown) {
+  const v = String(value ?? '')
+  localPreferredProviderId.value = v === '__default__' ? '' : v
+  emitUpdate()
+}
+
+function onTemperatureChange(value: number[] | undefined) {
+  if (value?.length) localTemperature.value = value[0]
+  emitUpdate()
+}
+
+function onMaxStepsChange(value: string | number) {
+  localMaxSteps.value = clampInteger(value, DEFAULT_MAX_STEPS, 1, 500)
+  emitUpdate()
+}
+
+function onMaxDurationChange(value: string | number) {
+  localMaxDurationSeconds.value = clampInteger(value, DEFAULT_MAX_DURATION_SECONDS, 5, 86400)
+  emitUpdate()
+}
+
+function toggleKb(id: string, checked: boolean | 'indeterminate') {
+  if (checked === true) {
+    if (!localKbIds.value.includes(id)) localKbIds.value.push(id)
+  } else {
+    const i = localKbIds.value.indexOf(id)
+    if (i >= 0) localKbIds.value.splice(i, 1)
+  }
+  emitUpdate()
+}
+
+</script>
+
+<template>
+  <div class="detail-card space-y-4 p-4 text-sm">
+    <!-- 标题栏（嵌入外层时可通过 hideHeader 隐藏，避免双层标题） -->
+    <div v-if="!props.hideHeader" class="flex items-center justify-between">
+      <div class="space-y-1">
+        <div class="surface-label text-[0.68rem]">配置</div>
+        <span class="text-sm font-medium text-foreground">会话配置</span>
+      </div>
+      <Button v-if="props.showClose" variant="ghost" size="icon-sm" aria-label="关闭配置面板" @click="emit('close')">
+        <X :size="14" />
+      </Button>
+    </div>
+
+    <!-- Provider -->
+    <section class="space-y-1.5">
+      <Label class="text-xs text-muted-foreground">Provider</Label>
+      <Select
+        :model-value="localPreferredProviderId || '__default__'"
+        @update:model-value="onProviderChange"
+      >
+        <SelectTrigger class="w-full bg-background/80">
+          <SelectValue placeholder="场景默认" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="__default__">场景默认</SelectItem>
+          <SelectItem v-for="p in providers" :key="p.id" :value="p.id">
+            {{ p.displayName || p.modelName || p.id }}
+          </SelectItem>
+        </SelectContent>
+      </Select>
+    </section>
+
+    <!-- 温度 -->
+    <section class="space-y-1.5">
+      <div class="flex items-center justify-between">
+        <Label class="text-xs text-muted-foreground">温度</Label>
+        <span class="text-xs tabular-nums text-muted-foreground">{{ localTemperature.toFixed(1) }}</span>
+      </div>
+      <Slider
+        :model-value="[localTemperature]"
+        :min="0" :max="2" :step="0.1"
+        @update:model-value="onTemperatureChange"
+      />
+      <div class="flex justify-between text-[10px] text-muted-foreground/60">
+        <span>精确</span><span>平衡</span><span>发散</span>
+      </div>
+    </section>
+
+    <section class="space-y-1.5">
+      <Label class="text-xs text-muted-foreground">最大迭代步数</Label>
+      <Input
+        type="number"
+        class="bg-background/80"
+        :model-value="localMaxSteps"
+        :min="1" :max="500" :step="1"
+        @update:model-value="onMaxStepsChange"
+      />
+    </section>
+
+    <section class="space-y-1.5">
+      <Label class="text-xs text-muted-foreground">最大执行时长（秒）</Label>
+      <Input
+        type="number"
+        class="bg-background/80"
+        :model-value="localMaxDurationSeconds"
+        :min="5" :max="86400" :step="5"
+        @update:model-value="onMaxDurationChange"
+      />
+    </section>
+
+    <!-- 知识库 -->
+    <section v-if="knowledgeBases.length > 0" class="space-y-2">
+      <div class="flex items-center justify-between">
+        <Label class="text-xs text-muted-foreground">知识库</Label>
+        <span class="surface-chip">{{ localKbIds.length }} / {{ knowledgeBases.length }}</span>
+      </div>
+      <div class="max-h-40 space-y-1 overflow-y-auto pr-1 scrollbar-thin">
+        <label
+          v-for="kb in knowledgeBases" :key="kb.id"
+          class="config-choice-row"
+        >
+          <Checkbox
+            :model-value="localKbIds.includes(kb.id)"
+            @update:model-value="toggleKb(kb.id, $event)"
+          />
+          <span class="truncate text-xs text-foreground">{{ kb.name }}</span>
+        </label>
+      </div>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.config-choice-row {
+  display: flex;
+  cursor: pointer;
+  align-items: center;
+  gap: 0.5rem;
+  border: 1px solid hsl(from var(--border) h s l / 0.42);
+  border-radius: calc(var(--radius) + 2px);
+  background: hsl(from var(--background) h s l / 0.54);
+  padding: 0.5rem 0.6rem;
+  transition:
+    border-color 180ms var(--ease-fluid),
+    background-color 180ms var(--ease-fluid),
+    transform 180ms var(--ease-fluid);
+}
+
+.config-choice-row:hover {
+  transform: translateY(-1px);
+  border-color: hsl(from var(--primary) h s l / 0.18);
+  background: hsl(from var(--card) h s l / 0.74);
+}
+</style>

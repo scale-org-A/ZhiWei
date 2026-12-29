@@ -1,0 +1,34 @@
+package com.lifepilot.knowledge.parser;
+
+import com.lifepilot.knowledge.util.TextUtils;
+
+import java.util.List;
+
+/**
+ * 文档解析结果 — 包含提取的文本、结构元素、元数据和警告信息。
+ *
+ * @author zsg
+ * @since 2026-02-25
+ */
+public record ParseResult(
+        String text,
+        List<DocumentElement> elements,
+        DocumentMetadata metadata,
+        List<String> warnings
+) {
+
+    /**
+     * 判断解析结果是否为空（文本为 null 或空白）。
+     */
+    public boolean isEmpty() {
+        return text == null || text.isBlank();
+    }
+
+    /**
+     * 估算 Token 数量：中文按字符数，其他字符按 4 字符/Token 计算。
+     */
+    public int estimateTokenCount() {
+        if (isEmpty()) return 0;
+        return TextUtils.estimateTokens(text);
+    }
+}
